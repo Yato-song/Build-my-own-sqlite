@@ -27,7 +27,7 @@ void test_GetLastStr() {
 }
 
 void test_GetValueFromBinary() {
-    extern uint64_t GetValueFromBinary(uint8_t* data, uint64_t len);
+    // uint64_t GetValueFromBinary(uint8_t* data, uint64_t len);
 
     uint8_t empty[] = {};
     assert(GetValueFromBinary(empty, 0) == 0);

@@ -3,16 +3,29 @@ cmake_minimum_required(VERSION 3.13)
 project(sqlite-starter-cpp)
 
 set(CMAKE_CXX_STANDARD 23) # Enable the C++23 standard
+# 设置可执行文件的产出路径
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+# 设置动态库的产出路径
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
+# 设置静态库的产出路径
+set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 
-add_library(sqlite_core src/varint.cpp)
-target_include_directories(sqlite_core PUBLIC src)
+
+add_library(sqlite_record src/record/varint.cpp)
+target_include_directories(sqlite_record PUBLIC "${PROJECT_SOURCE_DIR}/include")
+add_library(sqlite_utils src/utils/utils.cpp)
+target_include_directories(sqlite_utils PUBLIC "${PROJECT_SOURCE_DIR}/include")
+
 
 add_executable(sqlite src/main.cpp)
-target_link_libraries(sqlite PRIVATE sqlite_core)
+target_link_libraries(sqlite PRIVATE sqlite_record sqlite_utils)
 
 enable_testing()
 
 add_executable(varint_test tests/varint_test.cpp)
-target_link_libraries(varint_test PRIVATE sqlite_core)
+target_link_libraries(varint_test PRIVATE sqlite_record)
+add_executable(utils_test tests/utils_test.cpp)
+target_link_libraries(utils_test PRIVATE sqlite_utils)
 
 add_test(NAME varint_test COMMAND varint_test)
+add_test(NAME utils_test COMMAND utils_test)

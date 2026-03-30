@@ -2,7 +2,7 @@
 #include <cstdint>
 #include <iostream>
 
-#include "varint.hpp"
+#include "../include/varint.h"
 
 void TestGetVarintValue();
 void TestGetSerialTypeCodes();

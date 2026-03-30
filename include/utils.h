@@ -6,7 +6,7 @@
 #define SQLITE_STARTER_CPP_UTILS_H
 
 #include <string>
-
+#include <cstdint>
 
 std::string GetLastStr(std::string str);
 

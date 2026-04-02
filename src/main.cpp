@@ -88,8 +88,13 @@ int main(int argc, char* argv[]) {
             for (int i = 0; i < values.size(); i++){
             //for (auto& r : values) {
                 auto r = values[i];
-                for (auto& c : r) {
-                    std::cout << c << " ";
+                for (int j = 0; j < r.size(); j++){
+                //for (auto& c : r) {
+                    auto c = r[j];
+                    std::cout << c ;
+                    if (j < r.size() - 1) {
+                        std::cout << "|";
+                    }
                 }
                 if (i < values.size() - 1) {
                     std::cout << std::endl;

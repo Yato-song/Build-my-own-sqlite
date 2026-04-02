@@ -13,12 +13,13 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 
 add_library(sqlite_record src/record/varint.cpp)
 target_include_directories(sqlite_record PUBLIC "${PROJECT_SOURCE_DIR}/include")
-add_library(sqlite_utils src/utils/utils.cpp)
+add_library(sqlite_utils src/utils/utils.cpp src/utils/parser.cpp)
 target_include_directories(sqlite_utils PUBLIC "${PROJECT_SOURCE_DIR}/include")
-
+add_library(sqlite_page src/page/page.cpp)
+target_include_directories(sqlite_page PUBLIC "${PROJECT_SOURCE_DIR}/include")
 
 add_executable(sqlite src/main.cpp)
-target_link_libraries(sqlite PRIVATE sqlite_record sqlite_utils)
+target_link_libraries(sqlite PRIVATE sqlite_record sqlite_utils sqlite_page)
 
 enable_testing()
 

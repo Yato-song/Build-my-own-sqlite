@@ -11,6 +11,36 @@ bool StartsWith(const std::string& s, const std::string& prefix) {
     return s.size() >= prefix.size() && s.compare(0, prefix.size(), prefix) == 0;
 }
 
+size_t FindKeywordOutsideQuotes(const std::string& s, const std::string& keyword, size_t start_pos = 0) {
+    bool in_single_quote = false;
+    for (size_t i = start_pos; i + keyword.size() <= s.size(); i++) {
+        if (s[i] == '\'') {
+            if (in_single_quote && i + 1 < s.size() && s[i + 1] == '\'') {
+                i++;
+                continue;
+            }
+            in_single_quote = !in_single_quote;
+            continue;
+        }
+
+        if (in_single_quote) {
+            continue;
+        }
+
+        if (s.compare(i, keyword.size(), keyword) != 0) {
+            continue;
+        }
+
+        const bool left_ok = (i == 0) || std::isspace(static_cast<unsigned char>(s[i - 1]));
+        const bool right_ok = (i + keyword.size() == s.size()) ||
+                              std::isspace(static_cast<unsigned char>(s[i + keyword.size()]));
+        if (left_ok && right_ok) {
+            return i;
+        }
+    }
+    return std::string::npos;
+}
+
 std::string ParseIdentifier(const std::string& s, size_t* consumed) {
     *consumed = 0;
     if (s.empty()) {
@@ -65,6 +95,29 @@ bool IsTableConstraint(const std::string& first_token) {
     return t == "constraint" || t == "primary" || t == "foreign" || t == "unique" || t == "check";
 }
 
+std::string ParseSingleQuotedValue(const std::string& s, size_t* consumed) {
+    *consumed = 0;
+    if (s.empty() || s[0] != '\'') {
+        return "";
+    }
+
+    std::string out;
+    for (size_t i = 1; i < s.size(); i++) {
+        if (s[i] == '\'') {
+            if (i + 1 < s.size() && s[i + 1] == '\'') {
+                out.push_back('\'');
+                i++;
+                continue;
+            }
+            *consumed = i + 1;
+            return out;
+        }
+        out.push_back(s[i]);
+    }
+
+    return "";
+}
+
 }
 
 
@@ -72,6 +125,10 @@ bool IsTableConstraint(const std::string& first_token) {
 bool SimpleSelectParser::Parse(const std::string& sql) {
     table_name_.clear();
     field_names_.clear();
+    has_where_ = false;
+    where_column_.clear();
+    where_operator_.clear();
+    where_value_.clear();
 
     // 规范化输入，并去掉可选的结尾分号 ';'
     std::string clean = Trim(sql);
@@ -86,14 +143,24 @@ bool SimpleSelectParser::Parse(const std::string& sql) {
         return false;
     }
 
-    const size_t from_pos = lower.find(" from ", 6);
+    const size_t from_pos = FindKeywordOutsideQuotes(lower, "from", 6);
     if (from_pos == std::string::npos) {
         return false;
     }
 
-    // 拆分 SELECT 部分（字段）和 FROM 部分（表名 + 可选后缀）
+    const size_t where_pos = FindKeywordOutsideQuotes(lower, "where", from_pos + 4);
+
+    // 拆分 SELECT、FROM 和可选 WHERE 部分
     std::string fields_part = Trim(clean.substr(6, from_pos - 6));
-    std::string table_part = Trim(clean.substr(from_pos + 6));
+    std::string table_part;
+    std::string where_part;
+    if (where_pos == std::string::npos) {
+        table_part = Trim(clean.substr(from_pos + 4));
+    } else {
+        table_part = Trim(clean.substr(from_pos + 4, where_pos - (from_pos + 4)));
+        where_part = Trim(clean.substr(where_pos + 5));
+    }
+
     if (fields_part.empty() || table_part.empty()) {
         return false;
     }
@@ -114,9 +181,64 @@ bool SimpleSelectParser::Parse(const std::string& sql) {
         start = comma_pos + 1;
     }
 
-    // 取 FROM 后的第一个 token 作为表名
-    size_t table_end = table_part.find_first_of(" \t\r\n");
-    table_name_ = table_part.substr(0, table_end);
+    // 取 FROM 后的标识符作为表名
+    size_t table_name_consumed = 0;
+    table_name_ = ParseIdentifier(table_part, &table_name_consumed);
+    if (table_name_.empty() || table_name_consumed == 0) {
+        return false;
+    }
+
+    if (!Trim(table_part.substr(table_name_consumed)).empty()) {
+        return false;
+    }
+
+    if (where_pos == std::string::npos) {
+        return true;
+    }
+
+    // 解析简单 WHERE：<column> = <value>
+    if (where_part.empty()) {
+        return false;
+    }
+
+    size_t where_column_consumed = 0;
+    where_column_ = ParseIdentifier(where_part, &where_column_consumed);
+    if (where_column_.empty() || where_column_consumed == 0) {
+        return false;
+    }
+
+    std::string condition_rest = Trim(where_part.substr(where_column_consumed));
+    if (condition_rest.empty() || condition_rest[0] != '=') {
+        return false;
+    }
+
+    where_operator_ = "=";
+    condition_rest = Trim(condition_rest.substr(1));
+    if (condition_rest.empty()) {
+        return false;
+    }
+
+    size_t value_consumed = 0;
+    if (condition_rest[0] == '\'') {
+        where_value_ = ParseSingleQuotedValue(condition_rest, &value_consumed);
+        if (value_consumed == 0) {
+            return false;
+        }
+    } else {
+        size_t value_end = condition_rest.find_first_of(" \t\r\n");
+        where_value_ = condition_rest.substr(0, value_end);
+        value_consumed = where_value_.size();
+    }
+
+    if (where_value_.empty()) {
+        return false;
+    }
+
+    if (!Trim(condition_rest.substr(value_consumed)).empty()) {
+        return false;
+    }
+
+    has_where_ = true;
     return !table_name_.empty();
 }
 
@@ -126,6 +248,22 @@ const std::string& SimpleSelectParser::GetTableName() const {
 
 const std::vector<std::string>& SimpleSelectParser::GetFieldNames() const {
     return field_names_;
+}
+
+bool SimpleSelectParser::HasWhereClause() const {
+    return has_where_;
+}
+
+const std::string& SimpleSelectParser::GetWhereColumn() const {
+    return where_column_;
+}
+
+const std::string& SimpleSelectParser::GetWhereOperator() const {
+    return where_operator_;
+}
+
+const std::string& SimpleSelectParser::GetWhereValue() const {
+    return where_value_;
 }
 
 bool CreateTableParser::Parse(const std::string& sql) {

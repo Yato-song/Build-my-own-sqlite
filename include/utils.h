@@ -35,16 +35,28 @@ std::string ToLower(std::string s);
 
 class SimpleSelectParser {
 public:
-    // 解析简单 SQL：SELECT col1, col2 FROM table [;]
+    // 解析简单 SQL：SELECT col1, col2 FROM table [WHERE col = value] [;]
     bool Parse(const std::string& sql);
     // 返回解析出的表名，仅在 Parse() 返回 true 后有效
     const std::string& GetTableName() const;
     // 返回解析出的字段名列表，仅在 Parse() 返回 true 后有效
     const std::vector<std::string>& GetFieldNames() const;
+    // 是否存在 WHERE 条件
+    bool HasWhereClause() const;
+    // 返回 WHERE 左侧列名，仅在 HasWhereClause() 为 true 时有效
+    const std::string& GetWhereColumn() const;
+    // 返回 WHERE 运算符，仅在 HasWhereClause() 为 true 时有效
+    const std::string& GetWhereOperator() const;
+    // 返回 WHERE 右侧值，仅在 HasWhereClause() 为 true 时有效
+    const std::string& GetWhereValue() const;
 
 private:
     std::string table_name_;
     std::vector<std::string> field_names_;
+    bool has_where_ = false;
+    std::string where_column_;
+    std::string where_operator_;
+    std::string where_value_;
 };
 
 class CreateTableParser {

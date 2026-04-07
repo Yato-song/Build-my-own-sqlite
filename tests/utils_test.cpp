@@ -9,10 +9,12 @@
 
 void test_GetLastStr();
 void test_ParseCreateSql();
+void test_ParseSimpleSelectSql();
 
 int main() {
     test_GetLastStr();
     test_ParseCreateSql();
+    test_ParseSimpleSelectSql();
 }
 
 void test_GetLastStr() {
@@ -51,4 +53,30 @@ void test_ParseCreateSql() {
     std::vector<std::string> names1 = {"id","name", "description"};
     assert(p.GetTableName() == tablename1);
     assert(p.GetFieldNames() == names1);
+}
+
+void test_ParseSimpleSelectSql() {
+    SimpleSelectParser p;
+
+    assert(p.Parse("SELECT name, color FROM apples WHERE color = 'Yellow'"));
+    assert(p.GetTableName() == "apples");
+    assert((p.GetFieldNames() == std::vector<std::string>{"name", "color"}));
+    assert(p.HasWhereClause());
+    assert(p.GetWhereColumn() == "color");
+    assert(p.GetWhereOperator() == "=");
+    assert(p.GetWhereValue() == "Yellow");
+
+    assert(p.Parse("select name from apples where id = 10;"));
+    assert(p.GetTableName() == "apples");
+    assert((p.GetFieldNames() == std::vector<std::string>{"name"}));
+    assert(p.HasWhereClause());
+    assert(p.GetWhereColumn() == "id");
+    assert(p.GetWhereOperator() == "=");
+    assert(p.GetWhereValue() == "10");
+
+    assert(p.Parse("SELECT name FROM apples"));
+    assert(!p.HasWhereClause());
+
+    assert(!p.Parse("SELECT name FROM apples WHERE"));
+    assert(!p.Parse("SELECT name FROM apples WHERE color"));
 }

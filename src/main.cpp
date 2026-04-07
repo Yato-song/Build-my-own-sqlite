@@ -191,7 +191,8 @@ std::vector<std::vector<std::string>> GetColsValuesFromTb(std::string file, std:
     p1.Parse(sql);
     auto tablename = p1.GetTableName();
     auto cols = p1.GetFieldNames();
-    // std::cout << "colnum: " << cols.size() << std::endl;
+    auto where_c = p1.GetWhereColumn();
+    auto where_v = p1.GetWhereValue();
 
     // step2: 找到col对应的序号
     auto all_cols = GetColNamesFromSchema(buffer, tablename);
@@ -203,10 +204,15 @@ std::vector<std::vector<std::string>> GetColsValuesFromTb(std::string file, std:
             }
         }
     }
-
-    // for (auto it = col_index.begin(); it != col_index.end(); it++) {
-    //     std::cout << "k, v: " << it->first << " " << it->second << std::endl;
-    // }
+    int w_index = 0;
+    if (p1.HasWhereClause()) {
+        for (int i = 0; i < all_cols.size(); i++) {
+            if (where_c == all_cols[i]) {
+                w_index = i + 1;
+                break;
+            }
+        }
+    }
 
     // step3: 拿到table所在的page
     auto root_page = GetRootPageNumOfTable(buffer, tablename);
@@ -217,6 +223,16 @@ std::vector<std::vector<std::string>> GetColsValuesFromTb(std::string file, std:
     // 循环读每行每列
     auto cell_ptrs = GetCellPointerArr(buffer);
     for (auto& ptr : cell_ptrs) {
+        // 判断where条件
+        if (p1.HasWhereClause()) {
+            assert(w_index > 0);
+            auto v = GetValuesOfColFromCell(buffer + ptr, w_index);
+            if (v != p1.GetWhereValue()) {
+                continue;
+            }
+        }
+
+        // 满足
         std::vector<std::string> row;
         for (auto &c : cols) {
             auto c_index = col_index[c];

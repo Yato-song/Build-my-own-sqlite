@@ -4,6 +4,8 @@
 #include "page.h"
 
 
+
+
 uint64_t GetPageCellNum(const uint8_t* data) {
     const uint8_t* target;
     if (isFirstPage(data))
@@ -31,7 +33,7 @@ std::vector<uint16_t> GetCellPointerArr(const uint8_t* data) {
     if (isFirstPage(data))
         init_pos = 100;
 
-    // Cell Pointer在page中的起始便宜量
+    // Cell Pointer在page中的起始偏移量
     int offset = 0;
     if (data[init_pos] == 0x0a || data[init_pos] == 0x0d)
         // leaf b-tree page，b-tree page header is 8 bytes
@@ -56,7 +58,7 @@ uint16_t GetPageSize(std::ifstream& database_file) {
     return static_cast<uint8_t>(buffer[0]) << 8 | static_cast<uint8_t>(buffer[1]);
 }
 
-
+// page number从1开始
 uint64_t GetRootPageNumOfTable(const uint8_t* data, std::string tablename) {
     uint64_t res = 0;
 
@@ -182,7 +184,11 @@ std::string GetValuesOfColFromCell(const uint8_t* data, int index) {
     // 获取Serial Type和列值的偏移量
     auto st = GetSerialTypeByIndex(data + offset, index);
     auto col_offset = GetColOffsetFromCellRecord(data + offset, index);
-    if (st == 1) {
+    if (st == 0) {
+        if (index == 1) {
+            res = std::to_string(GetRowidFromCell(data));
+        }
+    } else if (st == 1) {
         res = std::to_string(GetValueFromBinary8(data + offset + col_offset));
     } else if (st == 2) {
         res = std::to_string(GetValueFromBinary16(data + offset + col_offset));
@@ -219,4 +225,53 @@ int GetColOffsetFromCellRecord(const uint8_t* data, int index) {
     }
 
     return col_offset;
+}
+
+int GetPageType(const uint8_t* data) {
+    int pos = isFirstPage(data) ? 100 : 0;
+    auto flag = data[pos];
+    if (flag == 0x02) {
+        return InteriorIndexPage;
+    } else if (flag == 0x05) {
+        return InteriorTablePage;
+    } else if (flag == 0x0a) {
+        return LeafIndexPage;
+    } else if (flag == 0x0d) {
+        return LeafTablePage;
+    } else {
+        std::cout << "page type error" << std::endl;
+        exit(1);
+    }
+}
+
+// data: cell的起始地址
+void GetInteriorTablePageCellValue(const uint8_t* data, uint32_t& pointer, uint64_t& key) {
+    int bytes = 0;
+    pointer = GetValueFromBinary32(data);
+    key = GetVarintValue(data + 4, &bytes);
+}
+
+
+// data: page的起始地址
+std::vector<uint32_t> GetInteriorTablePagePointers(const uint8_t *data) {
+    std::vector<uint32_t> pointers;
+    uint32_t rightmost_ptr = GetValueFromBinary32(data + 8);
+    auto cellptrs = GetCellPointerArr(data);
+    for (auto& cp : cellptrs) {
+        uint32_t p;
+        uint64_t k;
+        GetInteriorTablePageCellValue(data + cp, p, k);
+        pointers.push_back(p);
+    }
+
+    pointers.push_back(rightmost_ptr);
+    return pointers;
+}
+
+// 获取cell的rowid
+uint64_t GetRowidFromCell(const uint8_t* data) {
+    int bytes = 0;
+    GetVarintValue(data, &bytes);
+
+    return GetVarintValue(data + bytes, &bytes);
 }

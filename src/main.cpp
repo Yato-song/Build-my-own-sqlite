@@ -10,6 +10,7 @@
 #include "utils.h"
 #include "varint.h"
 #include  "page.h"
+#include "btree.h"
 
 // func declare
 uint64_t GetSizeOfRecord(std::ifstream& database_file, uint16_t offset);
@@ -84,12 +85,13 @@ int main(int argc, char* argv[]) {
             std::cout << c << std::endl;
         } else {
             // 简单select查询：select col1,col2 from apples
-            auto values = GetColsValuesFromTb(database_file_path, command);
+            // auto values = GetColsValuesFromTb(database_file_path, command);
+            SelectExecutor select_executor(database_file_path, command);
+            auto values = select_executor.GetSelectResult();
+            // 打印结果
             for (int i = 0; i < values.size(); i++){
-            //for (auto& r : values) {
                 auto r = values[i];
                 for (int j = 0; j < r.size(); j++){
-                //for (auto& c : r) {
                     auto c = r[j];
                     std::cout << c ;
                     if (j < r.size() - 1) {

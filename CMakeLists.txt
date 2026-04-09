@@ -17,9 +17,11 @@ add_library(sqlite_utils src/utils/utils.cpp src/utils/parser.cpp)
 target_include_directories(sqlite_utils PUBLIC "${PROJECT_SOURCE_DIR}/include")
 add_library(sqlite_page src/page/page.cpp)
 target_include_directories(sqlite_page PUBLIC "${PROJECT_SOURCE_DIR}/include")
+add_library(sqlite_btree src/btree/btree.cpp)
+target_include_directories(sqlite_btree PUBLIC "${PROJECT_SOURCE_DIR}/include")
 
 add_executable(sqlite src/main.cpp)
-target_link_libraries(sqlite PRIVATE sqlite_record sqlite_utils sqlite_page)
+target_link_libraries(sqlite PRIVATE sqlite_record sqlite_utils sqlite_page sqlite_btree)
 
 enable_testing()
 

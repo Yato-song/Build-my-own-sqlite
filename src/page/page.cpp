@@ -378,6 +378,7 @@ IndexKey ParseIndexKeyFromRecord(uint8_t* data) {
     int64_t header_size = GetVarintValue(data, &bytes);
     int st_offset = bytes;
     int col_offset = header_size;
+    std::cout << "print start" << std::endl;
     while (st_offset < header_size) {
         auto st = GetVarintValue(data + st_offset, &bytes);
         std::cout << st << std::endl;
@@ -404,11 +405,12 @@ IndexKey ParseIndexKeyFromRecord(uint8_t* data) {
         st_offset += bytes;
         col_offset += s_size;
     }
+    std::cout << "print end" << std::endl;
     assert(!values.empty());
-    for (auto& v : values) {
-        std::cout << v << ";";
-    }
-    std::cout << "rowend" <<std::endl;
+    // for (auto& v : values) {
+    //     std::cout << v << ";";
+    // }
+    // std::cout << "rowend" <<std::endl;
     //std::cout << "rowid is: " << values[values.size() - 1] << std::endl;
     IndexKey ik(std::vector<std::string>(values.begin(), values.end() - 1), std::stoll(values[values.size() - 1]));
     return ik;

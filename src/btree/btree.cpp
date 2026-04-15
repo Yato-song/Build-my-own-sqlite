@@ -28,9 +28,6 @@ std::vector<std::vector<std::string>> SelectExecutor::GetSelectResult() {
         // std::cout << "Scan by Index: " << std::endl;
         IndexScanner s(filename_, index_rootpage, baseinfo_.where_v_);
         auto rowids = s.GetRowIdlist();
-        for (auto& rowid : rowids) {
-            std::cout << rowid << std::endl;
-        }
         ScanTableBTreeUseIndex(table_rootpage, rowids);
     }
 
@@ -222,7 +219,7 @@ void IndexScanner::ScanIndexBTree(uint32_t page_num) {
     // 处理当前节点： 二分查找要遍历哪些子树
     std::vector<IndexKey> all_keys;
     for (auto& ptr : cell_ptrs) {
-        // std::cout << "key: " << GetKeyFromInteriorIndexPageCell(buffer + ptr).GetKeys()[0] << " rowid: " << GetKeyFromInteriorIndexPageCell(buffer + ptr).GetRowid() << std::endl;
+        std::cout << "key: " << GetKeyFromInteriorIndexPageCell(buffer + ptr).GetKeys()[0] << " rowid: " << GetKeyFromInteriorIndexPageCell(buffer + ptr).GetRowid() << std::endl;
         IndexKey k = GetKeyFromInteriorIndexPageCell(buffer + ptr);
         all_keys.push_back(k);
     }

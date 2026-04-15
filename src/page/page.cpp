@@ -383,8 +383,7 @@ IndexKey ParseIndexKeyFromRecord(uint8_t* data) {
     int colnum = 1;
     while (st_offset < header_size) {
         auto st = GetVarintValue(data + st_offset, &bytes);
-        std::cout << st << " colnum: " << colnum << std::endl;
-        colnum++;
+
         auto s_size = GetContentSizeThroughSerialType(st);
         std::string res;
         if (st == 0) {
@@ -404,6 +403,10 @@ IndexKey ParseIndexKeyFromRecord(uint8_t* data) {
         } else if (st >= 13 && st % 2 == 1 ) {
             res = GetValueFromBinaryString(data + col_offset, GetContentSizeThroughSerialType(st));
         }
+
+        std::cout << st << " colnum: " << colnum << "value: " << res << std::endl;
+        colnum++;
+
         values.push_back(res);
         st_offset += bytes;
         col_offset += s_size;

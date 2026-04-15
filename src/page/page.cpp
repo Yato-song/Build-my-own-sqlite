@@ -369,7 +369,7 @@ IndexKey GetKeyFromLeafIndexPageCell(uint8_t* data) {
 IndexKey GetKeyFromInteriorIndexPageCell(uint8_t* data) {
     int bytes = 0;
     auto res = GetVarintValue(data + 4, &bytes);
-    std::cout << "res: " << res << std::endl;
+    std::cout << "res: " << res << " bytes: " << bytes << std::endl;
     return ParseIndexKeyFromRecord(data + 4 + bytes);
 }
 

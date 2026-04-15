@@ -219,10 +219,12 @@ void IndexScanner::ScanIndexBTree(uint32_t page_num) {
     // 处理当前节点： 二分查找要遍历哪些子树
     std::vector<IndexKey> all_keys;
     for (auto& ptr : cell_ptrs) {
-        std::cout << "key: " << GetKeyFromInteriorIndexPageCell(buffer + ptr).GetKeys()[0] << " rowid: " << GetKeyFromInteriorIndexPageCell(buffer + ptr).GetRowid() << std::endl;
+        // std::cout << "key: " << GetKeyFromInteriorIndexPageCell(buffer + ptr).GetKeys()[0] << " rowid: " << GetKeyFromInteriorIndexPageCell(buffer + ptr).GetRowid() << std::endl;
         IndexKey k = GetKeyFromInteriorIndexPageCell(buffer + ptr);
         all_keys.push_back(k);
     }
+
+    std::cout << "begin binary search here" << std::endl;
     std::vector<uint32_t> pointers;
     int left = lower_bound(all_keys, ik);
     int right = upper_bound(all_keys, ik1);

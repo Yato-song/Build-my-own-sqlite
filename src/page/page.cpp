@@ -407,7 +407,7 @@ IndexKey ParseIndexKeyFromRecord(uint8_t* data) {
     for (auto& v : values) {
         std::cout << v << ";";
     }
-    std::cout << std::endl;
+    std::cout << "rowend" <<std::endl;
     //std::cout << "rowid is: " << values[values.size() - 1] << std::endl;
     IndexKey ik(std::vector<std::string>(values.begin(), values.end() - 1), std::stoll(values[values.size() - 1]));
     return ik;

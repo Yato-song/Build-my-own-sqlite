@@ -149,7 +149,7 @@ std::vector<IndexInfo> GetAllIndexInfo(const uint8_t* data) {
         auto sql_size = col_len[4];
         offset = offset + col_len[3];
         std::string sql(reinterpret_cast<const char*>(data + offset), sql_size);
-        std::cout << sql << std::endl;
+        // std::cout << sql << std::endl;
         CreateIndexParser p;
         p.Parse(sql);
         res.push_back({p.GetTableName(), p.GetFieldNames(), root_page_number});

@@ -28,6 +28,9 @@ std::vector<std::vector<std::string>> SelectExecutor::GetSelectResult() {
         // std::cout << "Scan by Index: " << std::endl;
         IndexScanner s(filename_, index_rootpage, baseinfo_.where_v_);
         auto rowids = s.GetRowIdlist();
+        for (auto& rowid : rowids) {
+            std::cout << rowid << std::endl;
+        }
         ScanTableBTreeUseIndex(table_rootpage, rowids);
     }
 

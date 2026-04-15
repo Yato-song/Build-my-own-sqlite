@@ -377,12 +377,12 @@ IndexKey ParseIndexKeyFromRecord(uint8_t* data) {
     std::vector<std::string> values;
     int bytes = 0;
     int64_t header_size = GetVarintValue(data, &bytes);
-    std::cout << "header_size " << header_size << std::endl;
+    // std::cout << "header_size " << header_size << std::endl;
     int st_offset = bytes;
     int col_offset = header_size;
-    std::cout << "print start" << std::endl;
+    // std::cout << "print start" << std::endl;
 
-    int colnum = 1;
+    int colnum = 0;
     while (st_offset < header_size) {
         auto st = GetVarintValue(data + st_offset, &bytes);
 
@@ -406,14 +406,14 @@ IndexKey ParseIndexKeyFromRecord(uint8_t* data) {
             res = GetValueFromBinaryString(data + col_offset, GetContentSizeThroughSerialType(st));
         }
 
-        // std::cout << st << " colnum: " << colnum << " value: " << res << std::endl;
-        // colnum++;
+        std::cout << "st: " << st  << " value: " << res << std::endl;
+        colnum++;
 
         values.push_back(res);
         st_offset += bytes;
         col_offset += s_size;
     }
-    // std::cout << "print end" << std::endl;
+     std::cout << "col number:" << colnum << std::endl;
     // assert(!values.empty());
     // for (int i = 0; i < values.size(); i++) {
     //     std::cout << values[i] << ";";

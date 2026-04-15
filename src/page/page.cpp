@@ -406,8 +406,9 @@ IndexKey ParseIndexKeyFromRecord(uint8_t* data) {
             res = GetValueFromBinaryString(data + col_offset, GetContentSizeThroughSerialType(st));
         }
 
-        std::cout << "st: " << st  << " value: " << res << std::endl;
         colnum++;
+        std::cout << "st: " << st  << " value: " << res << " colnum: " << colnum << std::endl;
+
 
         values.push_back(res);
         st_offset += bytes;

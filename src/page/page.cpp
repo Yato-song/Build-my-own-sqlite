@@ -405,7 +405,7 @@ IndexKey ParseIndexKeyFromRecord(uint8_t* data) {
     }
     assert(!values.empty());
 
-    IndexKey ik(std::vector<std::string>(values.begin(), values.end() - 1), std::stoull(values[values.size() - 1]));
+    IndexKey ik(std::vector<std::string>(values.begin(), values.end() - 1), std::stoll(values[values.size() - 1]));
     return ik;
 }
 

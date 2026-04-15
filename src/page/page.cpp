@@ -404,8 +404,10 @@ IndexKey ParseIndexKeyFromRecord(uint8_t* data) {
         col_offset += s_size;
     }
     assert(!values.empty());
-
-    std::cout << "rowid is: " << values[values.size() - 1] << std::endl;
+    for (auto& v : values) {
+        std::cout << v << "|";
+    }
+    //std::cout << "rowid is: " << values[values.size() - 1] << std::endl;
     IndexKey ik(std::vector<std::string>(values.begin(), values.end() - 1), std::stoll(values[values.size() - 1]));
     return ik;
 }

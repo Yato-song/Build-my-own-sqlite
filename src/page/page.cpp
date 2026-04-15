@@ -377,7 +377,7 @@ IndexKey ParseIndexKeyFromRecord(uint8_t* data) {
     std::vector<std::string> values;
     int bytes = 0;
     int64_t header_size = GetVarintValue(data, &bytes);
-    // std::cout << "header_size " << header_size << std::endl;
+    std::cout << "header_size " << header_size << std::endl;
     int st_offset = bytes;
     int col_offset = header_size;
     // std::cout << "print start" << std::endl;

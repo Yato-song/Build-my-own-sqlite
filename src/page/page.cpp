@@ -367,9 +367,9 @@ IndexKey GetKeyFromLeafIndexPageCell(uint8_t* data) {
 
 // data: cell的起始地址
 IndexKey GetKeyFromInteriorIndexPageCell(uint8_t* data) {
-    std::cout << "go into func GetKeyFromInteriorIndexPageCell" << std::endl;
     int bytes = 0;
-    GetVarintValue(data + 4, &bytes);
+    auto res = GetVarintValue(data + 4, &bytes);
+    std::cout << "res: " << res << std::endl;
     return ParseIndexKeyFromRecord(data + 4 + bytes);
 }
 

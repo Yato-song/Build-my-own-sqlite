@@ -21,6 +21,25 @@ std::string GetLastStr(std::string str) {
     return res;
 }
 
+int64_t GetValueFromBinary(const uint8_t* data, uint64_t len) {
+    if (len == 0) {
+        return 0;
+    }
+
+    uint64_t res = 0;
+    for (uint64_t i = 0; i < len; i++) {
+        res = (res << 8) | data[i];
+    }
+
+    // 对不足 8 字节的整数执行符号扩展
+    if (len < 8 && (data[0] & 0x80) != 0) {
+        res |= (~0ULL) << (len * 8);
+    }
+
+    return static_cast<int64_t>(res);
+}
+
+
 int16_t GetValueFromBinary8(const uint8_t* data) {
     uint8_t res = 0;
     for (int i = 0; i < 1; i++) {
@@ -116,5 +135,4 @@ std::string ToLower(std::string s) {
     });
     return s;
 }
-
 

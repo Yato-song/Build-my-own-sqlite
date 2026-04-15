@@ -23,7 +23,7 @@ constexpr int LeafTablePage = 4;
 typedef struct IndexInfo {
     std::string tablename_;
     std::vector<std::string> cols_;
-    int rootpage_;
+    int64_t rootpage_;
 }IndexInfo;
 
 class IndexKey {

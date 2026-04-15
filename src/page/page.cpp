@@ -142,9 +142,10 @@ std::vector<IndexInfo> GetAllIndexInfo(const uint8_t* data) {
 
         // 取rootpage
         auto rootpage_size = col_len[3];
-        std::cout << rootpage_size << std::endl;
+        // std::cout << rootpage_size << std::endl;
         offset = offset + col_len[0] + col_len[1] + col_len[2];
-        auto root_page_number = GetValueFromBinary8(data + offset);
+        auto root_page_number = GetValueFromBinary(data + offset, rootpage_size);
+
 
         // 取create index的sql
         auto sql_size = col_len[4];
@@ -378,7 +379,7 @@ IndexKey ParseIndexKeyFromRecord(uint8_t* data) {
     std::vector<std::string> values;
     int bytes = 0;
     int64_t header_size = GetVarintValue(data, &bytes);
-    std::cout << "header_size " << header_size << std::endl;
+    // std::cout << "header_size " << header_size << std::endl;
     int st_offset = bytes;
     int col_offset = header_size;
     // std::cout << "print start" << std::endl;
@@ -414,19 +415,19 @@ IndexKey ParseIndexKeyFromRecord(uint8_t* data) {
         }
 
         colnum++;
-        std::cout << "st: " << st  << " value: " << res << " colnum: " << colnum << std::endl;
+        // std::cout << "st: " << st  << " value: " << res << " colnum: " << colnum << std::endl;
 
 
         values.push_back(res);
         st_offset += bytes;
         col_offset += s_size;
     }
-    std::cout << "total col number:" << colnum << std::endl;
-    assert(!values.empty());
-    for (int i = 0; i < values.size(); i++) {
-        std::cout << values[i] << ";";
-    }
-    std::cout << std::endl;
+    // std::cout << "total col number:" << colnum << std::endl;
+    // assert(!values.empty());
+    // for (int i = 0; i < values.size(); i++) {
+    //     std::cout << values[i] << ";";
+    // }
+    // std::cout << std::endl;
     IndexKey ik(std::vector<std::string>(values.begin(), values.end() - 1), std::stoll(values[values.size() - 1]));
     return ik;
 }

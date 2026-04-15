@@ -224,7 +224,7 @@ void IndexScanner::ScanIndexBTree(uint32_t page_num) {
         all_keys.push_back(k);
     }
 
-    std::cout << "begin binary search here" << std::endl;
+    // std::cout << "begin binary search here" << std::endl;
     std::vector<uint32_t> pointers;
     int left = lower_bound(all_keys, ik);
     int right = upper_bound(all_keys, ik1);

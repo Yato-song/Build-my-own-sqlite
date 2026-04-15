@@ -12,6 +12,8 @@
 
 std::string GetLastStr(std::string str);
 
+// 按指定字节长度解析 big-endian twos-complement integer
+int64_t GetValueFromBinary(const uint8_t* data, uint64_t len);
 
 // 解析8-bit twos-complement integer
 int16_t GetValueFromBinary8(const uint8_t* data);

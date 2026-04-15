@@ -404,19 +404,19 @@ IndexKey ParseIndexKeyFromRecord(uint8_t* data) {
             res = GetValueFromBinaryString(data + col_offset, GetContentSizeThroughSerialType(st));
         }
 
-        std::cout << st << " colnum: " << colnum << " value: " << res << std::endl;
-        colnum++;
+        // std::cout << st << " colnum: " << colnum << " value: " << res << std::endl;
+        // colnum++;
 
         values.push_back(res);
         st_offset += bytes;
         col_offset += s_size;
     }
-    std::cout << "print end" << std::endl;
-    assert(!values.empty());
-    for (int i = 0; i < values.size(); i++) {
-        std::cout << values[i] << ";";
-    }
-    std::cout << std::endl;
+    // std::cout << "print end" << std::endl;
+    // assert(!values.empty());
+    // for (int i = 0; i < values.size(); i++) {
+    //     std::cout << values[i] << ";";
+    // }
+    // std::cout << std::endl;
     IndexKey ik(std::vector<std::string>(values.begin(), values.end() - 1), std::stoll(values[values.size() - 1]));
     return ik;
 }

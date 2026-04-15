@@ -405,7 +405,7 @@ IndexKey ParseIndexKeyFromRecord(uint8_t* data) {
     }
     assert(!values.empty());
     for (auto& v : values) {
-        std::cout << v << "|";
+        std::cout << v << ";";
     }
     std::cout << std::endl;
     //std::cout << "rowid is: " << values[values.size() - 1] << std::endl;

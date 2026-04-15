@@ -413,7 +413,7 @@ IndexKey ParseIndexKeyFromRecord(uint8_t* data) {
         st_offset += bytes;
         col_offset += s_size;
     }
-     std::cout << "col number:" << colnum << std::endl;
+    std::cout << "total col number:" << colnum << std::endl;
     // assert(!values.empty());
     // for (int i = 0; i < values.size(); i++) {
     //     std::cout << values[i] << ";";

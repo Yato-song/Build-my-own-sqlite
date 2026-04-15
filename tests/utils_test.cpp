@@ -10,11 +10,13 @@
 void test_GetLastStr();
 void test_ParseCreateSql();
 void test_ParseSimpleSelectSql();
+void test_ParseCreateIndexSql();
 
 int main() {
     test_GetLastStr();
     test_ParseCreateSql();
     test_ParseSimpleSelectSql();
+    test_ParseCreateIndexSql();
 }
 
 void test_GetLastStr() {
@@ -79,4 +81,20 @@ void test_ParseSimpleSelectSql() {
 
     assert(!p.Parse("SELECT name FROM apples WHERE"));
     assert(!p.Parse("SELECT name FROM apples WHERE color"));
+}
+
+void test_ParseCreateIndexSql() {
+    CreateIndexParser p;
+
+    assert(p.Parse("CREATE INDEX idx_companies_country on companies (country)"));
+    assert(p.GetIndexName() == "idx_companies_country");
+    assert(p.GetTableName() == "companies");
+    assert((p.GetFieldNames() == std::vector<std::string>{"country"}));
+
+    assert(p.Parse("CREATE INDEX IF NOT EXISTS idx_users_name_email ON users (name, email);"));
+    assert(p.GetIndexName() == "idx_users_name_email");
+    assert(p.GetTableName() == "users");
+    assert((p.GetFieldNames() == std::vector<std::string>{"name", "email"}));
+
+    assert(!p.Parse("CREATE INDEX idx_only_name"));
 }

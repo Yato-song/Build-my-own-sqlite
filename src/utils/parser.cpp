@@ -361,3 +361,102 @@ const std::string& CreateTableParser::GetTableName() const {
 const std::vector<std::string>& CreateTableParser::GetFieldNames() const {
     return field_names_;
 }
+
+bool CreateIndexParser::Parse(const std::string& sql) {
+    index_name_.clear();
+    table_name_.clear();
+    field_names_.clear();
+
+    std::string clean = Trim(sql);
+    if (!clean.empty() && clean.back() == ';') {
+        clean.pop_back();
+        clean = Trim(clean);
+    }
+
+    std::string lower = ToLower(clean);
+    const std::string create_index_prefix = "create index";
+    if (!StartsWith(lower, create_index_prefix)) {
+        return false;
+    }
+
+    std::string rest = Trim(clean.substr(create_index_prefix.size()));
+    std::string rest_lower = ToLower(rest);
+    const std::string if_not_exists = "if not exists";
+    if (StartsWith(rest_lower, if_not_exists)) {
+        rest = Trim(rest.substr(if_not_exists.size()));
+    }
+
+    size_t index_name_consumed = 0;
+    index_name_ = ParseIdentifier(rest, &index_name_consumed);
+    if (index_name_.empty() || index_name_consumed == 0) {
+        return false;
+    }
+
+    rest = Trim(rest.substr(index_name_consumed));
+    std::string rest_after_index_lower = ToLower(rest);
+    const size_t on_pos = FindKeywordOutsideQuotes(rest_after_index_lower, "on");
+    if (on_pos != 0) {
+        return false;
+    }
+
+    rest = Trim(rest.substr(2));
+    size_t table_name_consumed = 0;
+    table_name_ = ParseIdentifier(rest, &table_name_consumed);
+    if (table_name_.empty() || table_name_consumed == 0) {
+        return false;
+    }
+
+    rest = Trim(rest.substr(table_name_consumed));
+    size_t left_paren = rest.find('(');
+    size_t right_paren = rest.rfind(')');
+    if (left_paren == std::string::npos || right_paren == std::string::npos || right_paren <= left_paren) {
+        return false;
+    }
+
+    std::string columns_part = rest.substr(left_paren + 1, right_paren - left_paren - 1);
+    size_t start = 0;
+    int depth = 0;
+    for (size_t i = 0; i <= columns_part.size(); i++) {
+        const bool at_end = (i == columns_part.size());
+        const char ch = at_end ? '\0' : columns_part[i];
+        if (!at_end) {
+            if (ch == '(') {
+                depth++;
+            } else if (ch == ')') {
+                depth--;
+                if (depth < 0) {
+                    return false;
+                }
+            }
+        }
+
+        if (at_end || (ch == ',' && depth == 0)) {
+            std::string item = Trim(columns_part.substr(start, i - start));
+            if (item.empty()) {
+                return false;
+            }
+
+            size_t consumed = 0;
+            std::string field = ParseIdentifier(item, &consumed);
+            if (field.empty()) {
+                return false;
+            }
+            field_names_.push_back(field);
+            start = i + 1;
+        }
+    }
+
+    return !index_name_.empty() && !table_name_.empty();
+}
+
+const std::string& CreateIndexParser::GetIndexName() const {
+    return index_name_;
+}
+
+const std::string& CreateIndexParser::GetTableName() const {
+    return table_name_;
+}
+
+const std::vector<std::string>& CreateIndexParser::GetFieldNames() const {
+    return field_names_;
+}

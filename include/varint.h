@@ -5,7 +5,7 @@
 
 
 // 解析并返回varint的值，并记录读取的字节数
-std::uint64_t GetVarintValue(const std::uint8_t* data, int* bytesread);
+std::int64_t GetVarintValue(const std::uint8_t* data, int* bytesread);
 
 // 解析一组 varint: 第一个 varint 是总长度, 不写入结果
 void GetColSize(const std::uint8_t* data, std::vector<uint64_t>& v);

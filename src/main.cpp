@@ -1,11 +1,8 @@
 #include <fstream>
 #include <iostream>
 #include <vector>
-#include <unordered_map>
 #include <string>
-#include <algorithm>
 #include <cassert>
-#include <unordered_map>
 
 #include "utils.h"
 #include "varint.h"
@@ -16,7 +13,6 @@
 uint64_t GetSizeOfRecord(std::ifstream& database_file, uint16_t offset);
 std::vector<std::string> GetTableNamesFromSchema(const uint8_t* data);
 uint64_t GetTableCount(std::string file, std::string tablename);
-std::vector<std::vector<std::string>> GetColsValuesFromTb(std::string file, std::string sql);
 
 int main(int argc, char* argv[]) {
     // Flush after every std::cout / std::cerr
@@ -85,7 +81,6 @@ int main(int argc, char* argv[]) {
             std::cout << c << std::endl;
         } else {
             // 简单select查询：select col1,col2 from apples
-            // auto values = GetColsValuesFromTb(database_file_path, command);
             SelectExecutor select_executor(database_file_path, command);
             auto values = select_executor.GetSelectResult();
             // 打印结果
@@ -177,72 +172,4 @@ uint64_t GetTableCount(std::string file, std::string tablename) {
     auto num = GetPageCellNum(buffer);
 
     return num;
-}
-
-std::vector<std::vector<std::string>> GetColsValuesFromTb(std::string file, std::string sql) {
-    std::vector<std::vector<std::string>> res;
-
-    std::ifstream database_file(file, std::ios::binary);
-    auto page_size = GetPageSize(database_file);
-    uint8_t buffer[page_size];
-    database_file.seekg(0);
-    database_file.read(reinterpret_cast<char*>(buffer), page_size);
-
-    // step1: 解析select sql
-    SimpleSelectParser p1;
-    p1.Parse(sql);
-    auto tablename = p1.GetTableName();
-    auto cols = p1.GetFieldNames();
-    auto where_c = p1.GetWhereColumn();
-    auto where_v = p1.GetWhereValue();
-
-    // step2: 找到col对应的序号
-    auto all_cols = GetColNamesFromSchema(buffer, tablename);
-    std::unordered_map<std::string, int> col_index;
-    for (auto& c : cols) {
-        for (int i = 0; i < all_cols.size(); i++) {
-            if (c == all_cols[i]) {
-                col_index[c] = i + 1;
-            }
-        }
-    }
-    int w_index = 0;
-    if (p1.HasWhereClause()) {
-        for (int i = 0; i < all_cols.size(); i++) {
-            if (where_c == all_cols[i]) {
-                w_index = i + 1;
-                break;
-            }
-        }
-    }
-
-    // step3: 拿到table所在的page
-    auto root_page = GetRootPageNumOfTable(buffer, tablename);
-    assert(root_page > 0);
-    database_file.seekg((root_page - 1) * page_size, std::ios::beg);
-    database_file.read(reinterpret_cast<char*>(buffer), page_size);
-
-    // 循环读每行每列
-    auto cell_ptrs = GetCellPointerArr(buffer);
-    for (auto& ptr : cell_ptrs) {
-        // 判断where条件
-        if (p1.HasWhereClause()) {
-            assert(w_index > 0);
-            auto v = GetValuesOfColFromCell(buffer + ptr, w_index);
-            if (v != p1.GetWhereValue()) {
-                continue;
-            }
-        }
-
-        // 满足
-        std::vector<std::string> row;
-        for (auto &c : cols) {
-            auto c_index = col_index[c];
-            auto v = GetValuesOfColFromCell(buffer + ptr, c_index);
-            row.emplace_back(v);
-        }
-        res.emplace_back(row);
-    }
-
-    return res;
 }

@@ -26,9 +26,12 @@ target_link_libraries(sqlite PRIVATE sqlite_record sqlite_utils sqlite_page sqli
 enable_testing()
 
 add_executable(varint_test tests/varint_test.cpp)
-target_link_libraries(varint_test PRIVATE sqlite_record)
+target_link_libraries(varint_test PUBLIC sqlite_record)
 add_executable(utils_test tests/utils_test.cpp)
-target_link_libraries(utils_test PRIVATE sqlite_utils)
+target_link_libraries(utils_test PUBLIC sqlite_utils)
+add_executable(btree_test tests/btree_test.cpp)
+target_link_libraries(btree_test PUBLIC sqlite_btree sqlite_page sqlite_utils sqlite_record)
 
 add_test(NAME varint_test COMMAND varint_test)
 add_test(NAME utils_test COMMAND utils_test)
+add_test(NAME btree_test COMMAND btree_test)

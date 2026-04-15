@@ -73,6 +73,25 @@ private:
     std::vector<std::string> field_names_;
 };
 
+class CreateIndexParser {
+public:
+    // 解析 CREATE INDEX 语句，提取 index 名、表名和列名（按定义顺序）
+    bool Parse(const std::string& sql);
+    // 返回解析出的 index 名，仅在 Parse() 返回 true 后有效
+    const std::string& GetIndexName() const;
+    // 返回解析出的表名，仅在 Parse() 返回 true 后有效
+    const std::string& GetTableName() const;
+    // 返回解析出的列名列表，仅在 Parse() 返回 true 后有效
+    const std::vector<std::string>& GetFieldNames() const;
+
+private:
+    std::string index_name_;
+    std::string table_name_;
+    std::vector<std::string> field_names_;
+};
+
+
+
 
 
 

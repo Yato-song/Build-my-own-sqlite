@@ -8,7 +8,7 @@
 // 前 8 个字节的最高位表示是否还有后续字节。
 // 前 8 个字节各提供 7 位有效数据。
 // 如果用了第 9 个字节，它提供完整的 8 位数据。
-std::uint64_t GetVarintValue(const std::uint8_t* data, int* bytesread) {
+std::int64_t GetVarintValue(const std::uint8_t* data, int* bytesread) {
     if (bytesread != nullptr) {
         *bytesread = 0;
     } else {

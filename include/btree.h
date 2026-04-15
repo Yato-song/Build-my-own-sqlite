@@ -7,6 +7,7 @@
 #include <string>
 #include <fstream>
 #include <unordered_map>
+#include <map>
 #include "utils.h"
 #include "page.h"
 
@@ -34,7 +35,8 @@ public:
 private:
     void InitBaseInfo();
     std::vector<uint8_t> GetDBFilePage(int page_num);
-    void ScanTableBTree(uint64_t page_num);
+    void ScanTableBTree(uint32_t page_num);
+    void ScanTableBTreeUseIndex(uint32_t page_num, std::vector<int64_t> rowids);
 private:
     std::string filename_;
     std::string sql_;
@@ -43,6 +45,28 @@ private:
     BaseInfo baseinfo_;
     // 存储查询结果
     std::vector<std::vector<std::string>> res;
+};
+
+
+class IndexScanner {
+public:
+    IndexScanner() = delete;
+    IndexScanner(std::string filename, uint64_t root_page, std::string where_value) : filename_(filename), root_page_(root_page), where_value_(where_value) {};
+
+    std::vector<int64_t> GetRowIdlist();
+
+    void PrintIndexLeafPageInfo(int page_num);
+private:
+    std::vector<uint8_t> GetDBFilePage(int page_num);
+    void ScanIndexBTree(uint32_t page_num);
+    int lower_bound(std::vector<IndexKey>& keys, IndexKey key);
+    int upper_bound(std::vector<IndexKey>& keys, IndexKey key);
+private:
+    std::string filename_;
+    uint64_t root_page_;
+    std::string where_value_;
+
+    std::vector<int64_t> rowid_;
 };
 
 

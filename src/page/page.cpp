@@ -380,6 +380,7 @@ IndexKey ParseIndexKeyFromRecord(uint8_t* data) {
     int col_offset = header_size;
     while (st_offset < header_size) {
         auto st = GetVarintValue(data + st_offset, &bytes);
+        std::cout << st << std::endl;
         auto s_size = GetContentSizeThroughSerialType(st);
         std::string res;
         if (st == 0) {

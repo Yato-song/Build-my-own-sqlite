@@ -142,6 +142,7 @@ std::vector<IndexInfo> GetAllIndexInfo(const uint8_t* data) {
 
         // 取rootpage
         auto rootpage_size = col_len[3];
+        std::cout << rootpage_size << std::endl;
         offset = offset + col_len[0] + col_len[1] + col_len[2];
         auto root_page_number = GetValueFromBinary8(data + offset);
 

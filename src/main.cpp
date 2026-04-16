@@ -80,7 +80,7 @@ int main(int argc, char* argv[]) {
             auto c = GetTableCount(database_file_path, parser.GetTableName());
             std::cout << c << std::endl;
         } else {
-            // 简单select查询：select col1,col2 from apples
+            // 简单select查询：select col1,col2 from table
             SelectExecutor select_executor(database_file_path, command);
             auto values = select_executor.GetSelectResult();
             // 打印结果

@@ -11,7 +11,7 @@
 
 // func declare
 uint64_t GetSizeOfRecord(std::ifstream& database_file, uint16_t offset);
-std::vector<std::string> GetTableNamesFromSchema(const uint8_t* data);
+std::vector<std::string> GetTableNamesFromSchema(const PageView& page);
 uint64_t GetTableCount(std::string file, std::string tablename);
 
 int main(int argc, char* argv[]) {
@@ -31,38 +31,29 @@ int main(int argc, char* argv[]) {
     std::string command = argv[2];
 
     if (command == ".dbinfo") {
-        std::ifstream database_file(database_file_path, std::ios::binary);
-        if (!database_file.is_open()) {
-            std::cerr << "Failed to open the database file" << std::endl;
-            return 1;
-        }
-
-        auto page_size = GetPageSize(database_file);
+        DatabaseFile database_file(database_file_path);
+        auto page_size = database_file.PageSize();
         std::cout << "database page size: " << page_size << std::endl;
-        char buffer[page_size];
-        database_file.seekg(0);
-        database_file.read(buffer, page_size);
+        auto page = database_file.ReadPage(1);
 
-        std::cout << "number of tables: " << GetPageCellNum(reinterpret_cast<uint8_t*>(buffer)) << std::endl;
+        std::cout << "number of tables: " << PageView(page.data()).CellCount() << std::endl;
     }
 
     else if (command == ".tables") {
-        std::ifstream database_file(database_file_path, std::ios::binary);
-
-        auto page_size = GetPageSize(database_file);
-        char buffer[page_size];
-        database_file.seekg(0);
-        database_file.read(buffer, page_size);
+        DatabaseFile database_file(database_file_path);
+        auto buffer = database_file.ReadPage(1);
+        PageView page(buffer.data());
 
         // test
-        // auto aa = GetColNamesFromSchema(reinterpret_cast<uint8_t*>(buffer), "apples");
+        // SchemaCatalog catalog(page.data());
+        // auto aa = catalog.ColumnNames("apples");
         // for (auto& a : aa) {
         //     std::cout << a << " ";
         // }
         // std::cout << std::endl;
 
         // 打印所有表名
-        auto res = GetTableNamesFromSchema(reinterpret_cast<uint8_t*>(buffer));
+        auto res = GetTableNamesFromSchema(page);
         for (auto& r : res) {
             std::cout << r << " ";
         }
@@ -105,7 +96,10 @@ int main(int argc, char* argv[]) {
 
 
 uint64_t GetSizeOfRecord(std::ifstream& database_file, uint16_t offset) {
-    uint16_t page_size = GetPageSize(database_file);
+    char page_size_buffer[2];
+    database_file.seekg(16);
+    database_file.read(page_size_buffer, 2);
+    uint16_t page_size = static_cast<uint8_t>(page_size_buffer[0]) << 8 | static_cast<uint8_t>(page_size_buffer[1]);
     char buffer[page_size];
     database_file.read(buffer, page_size);
 
@@ -118,58 +112,17 @@ uint64_t GetSizeOfRecord(std::ifstream& database_file, uint16_t offset) {
 
 // data：page中的数据
 // page_size：data的长度
-std::vector<std::string> GetTableNamesFromSchema(const uint8_t* data) {
-    std::vector<std::string> res;
-
-    //获取cell pointer数组
-    auto cell_ptrs= GetCellPointerArr(data);
-
-    // 遍历每一个ptr，找到cell中的tbl_name的值
-    for (int i = 0; i < cell_ptrs.size(); i++) {
-        // step1: 获取每个cell的record format的起始位置
-        auto rf_offset = cell_ptrs[i];
-        for (int j = 0; j < 2; j++) {
-            int bytes = 0;
-            GetVarintValue(data + rf_offset, &bytes);
-            rf_offset += bytes;
-        }
-
-        // step2: 获取record format header的长度
-        int byte = 0;
-        auto header_size = GetVarintValue(data + rf_offset, &byte);
-        auto body_offset = rf_offset + header_size;
-
-        // step3: 获取body中各个字段的长度
-        std::vector<uint64_t> col_lens;
-        GetColSize(data + rf_offset, col_lens);
-
-        // step4: 获取第三个字段tbl_name的值
-        auto tbl_name_offset = body_offset + col_lens[0] + col_lens[1];
-        auto tbl_name_length = col_lens[2];
-
-        auto tbl_name_value = std::string(reinterpret_cast<const char*>(data + tbl_name_offset), tbl_name_length);
-        res.push_back(tbl_name_value);
-    }
-
-    return res;
+std::vector<std::string> GetTableNamesFromSchema(const PageView& page) {
+    return SchemaCatalog(page.Data()).TableNames();
 }
 
 
 uint64_t GetTableCount(std::string file, std::string tablename) {
-    //uint64_t root_page = GetRootPageNumOfTable(data, tablename);
-    std::ifstream database_file(file, std::ios::binary);
-    auto page_size = GetPageSize(database_file);
-    uint8_t buffer[page_size];
-    database_file.seekg(0);
-    database_file.read(reinterpret_cast<char*>(buffer), page_size);
-
-    auto root_page = GetRootPageNumOfTable(buffer, tablename);
-    // std::cout << "target table root page num: " <<root_page << std::endl;
+    DatabaseFile database_file(file);
+    auto page_one = database_file.ReadPage(1);
+    SchemaCatalog catalog(page_one.data());
+    auto root_page = catalog.TableRootPage(tablename);
     assert(root_page > 0);
-    database_file.seekg((root_page - 1) * page_size, std::ios::beg);
-    database_file.read(reinterpret_cast<char*>(buffer), page_size);
-
-    auto num = GetPageCellNum(buffer);
-
-    return num;
+    auto root = database_file.ReadPage(static_cast<uint32_t>(root_page));
+    return PageView(root.data()).CellCount();
 }

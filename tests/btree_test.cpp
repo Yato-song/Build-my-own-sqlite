@@ -4,6 +4,7 @@
 #include "../include/btree.h"
 #include "../include/page.h"
 #include <assert.h>
+#include <iostream>
 
 void test_IndexScan() {
     std::string filename = "/Users/dxm/work/SQLite/codecrafters-sqlite-cpp/companies.db";
@@ -408,9 +409,27 @@ void test_SelectExecutorCountryCases() {
     }
 }
 
+void test_SelectExecutorRepeatCall() {
+    SelectExecutor executor(
+        "/Users/dxm/work/SQLite/codecrafters-sqlite-cpp/companies.db",
+        "SELECT id, name FROM companies WHERE country = 'niue'"
+    );
+
+    const std::vector<std::vector<std::string>> expected = {
+        {"1539514", "rocket systems ltd"}
+    };
+
+    auto first = executor.GetSelectResult();
+    auto second = executor.GetSelectResult();
+
+    assert(first == expected);
+    assert(second == expected);
+}
+
 int main() {
     // test_IndexScan();
     // test_ScantableByIndex();
     // test_SelectExecutor();
     test_SelectExecutorCountryCases();
+    test_SelectExecutorRepeatCall();
 }

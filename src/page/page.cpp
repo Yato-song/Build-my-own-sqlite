@@ -3,463 +3,496 @@
 //
 #include "page.h"
 
+#include <cassert>
+#include <stdexcept>
 
+namespace {
 
+constexpr size_t kDatabaseHeaderSize = 100;
+constexpr size_t kFirstPageCellCountOffset = 103;
+constexpr size_t kOtherPageCellCountOffset = 3;
+constexpr size_t kLeafPageHeaderSize = 8;
+constexpr size_t kInteriorPageHeaderSize = 12;
 
-uint64_t GetPageCellNum(const uint8_t* data) {
-    const uint8_t* target;
-    if (isFirstPage(data))
-        target = data + 103;
-    else
-        target = data + 3;
-    return target[0] << 8 | target[1];
-}
-
-bool isFirstPage(const uint8_t* data) {
-    const char* s = reinterpret_cast<const char*>(data);
-    std::string res(s, 6);
-    // std::cout << res << std::endl;
-    if (res == "SQLite")
-        return true;
-
-    return false;
-}
-
-std::vector<uint16_t> GetCellPointerArr(const uint8_t* data) {
-    uint16_t table_num = GetPageCellNum(data);
-    std::vector<uint16_t> p_arr;
-    int init_pos = 0;
-    // 判断是否是first page
-    if (isFirstPage(data))
-        init_pos = 100;
-
-    // Cell Pointer在page中的起始偏移量
-    int offset = 0;
-    if (data[init_pos] == 0x0a || data[init_pos] == 0x0d)
-        // leaf b-tree page，b-tree page header is 8 bytes
-            offset = 8;
-    else
-        // interior b-tree page，b-tree page header is 12 bytes
-            offset = 12;
-
-    for (int i = 0; i < table_num; i++) {
-        const uint8_t* buffer = data + init_pos + offset + i * 2;
-        p_arr.push_back(buffer[0] << 8 | buffer[1]);
+// 按 serial type 解码单列数据，统一转成字符串表示。
+std::string DecodeSerialValue(const uint8_t* data, int64_t serial_type) {
+    if (serial_type == 0) {
+        return "";
     }
-
-    return p_arr;
-}
-
-uint16_t GetPageSize(std::ifstream& database_file) {
-    database_file.seekg(16);
-
-    char buffer[2];
-    database_file.read(buffer, 2);
-    return static_cast<uint8_t>(buffer[0]) << 8 | static_cast<uint8_t>(buffer[1]);
-}
-
-uint64_t GetRootPageNumOfIndex() {
-
-}
-
-// page number从1开始
-uint64_t GetRootPageNumOfTable(const uint8_t* data, std::string tablename) {
-    uint64_t res = 0;
-
-    //获取cell pointer数组
-    auto cell_ptrs= GetCellPointerArr(data);
-
-    // 遍历每一个ptr，找到cell中的tbl_name和root page的值
-    for (int i = 0; i < cell_ptrs.size(); i++) {
-        // step1: 获取每个cell的record format的起始位置
-        auto rf_offset = cell_ptrs[i];
-        for (int j = 0; j < 2; j++) {
-            int bytes = 0;
-            GetVarintValue(data + rf_offset, &bytes);
-            rf_offset += bytes;
-        }
-
-        // step2: 获取record format header的长度
-        int byte = 0;
-        auto header_size = GetVarintValue(data + rf_offset, &byte);
-        auto body_offset = rf_offset + header_size;
-
-        // step3: 获取body中各个字段的长度
-        std::vector<uint64_t> col_lens;
-        GetColSize(data + rf_offset, col_lens);
-
-        // step4: 获取字段tbl_name 和 root_page的值
-        auto tbl_name_offset = body_offset + col_lens[0] + col_lens[1];
-        auto tbl_name_length = col_lens[2];
-        auto tbl_name_value = std::string(reinterpret_cast<const char*>(data + tbl_name_offset), tbl_name_length);
-        // std::cout << tbl_name_value << std::endl;
-        if (tbl_name_value == tablename) {
-            // 匹配到了对应的表名
-            auto root_page_offset = body_offset + col_lens[0] + col_lens[1] + col_lens[2];
-            auto root_page_length = col_lens[3];
-            // std::cout << "root_page_length: " << root_page_length << std::endl;
-            res = GetValueFromBinary8(data + root_page_offset);
-            // std::cout << "res: " << res << std::endl;
-            break;
-        } else {
-            continue;
-        }
+    if (serial_type == 1) {
+        return std::to_string(GetValueFromBinary8(data));
     }
-
-    return res;
-}
-
-// 从page1中获取所有index的信息
-std::vector<IndexInfo> GetAllIndexInfo(const uint8_t* data) {
-    auto cell_ptrs = GetCellPointerArr(data);
-    auto bytes = 0;
-    std::vector<IndexInfo> res;
-
-    for (int i = 0; i < cell_ptrs.size(); i++) {
-        auto offset = cell_ptrs[i];
-        // 将offset 移动到 record
-        for (int j = 0; j < 2; j++) {
-            GetVarintValue(data + offset, &bytes);
-            offset += bytes;
-        }
-
-        // 从header获取各个列数据的大小
-        std::vector<uint64_t> col_len;
-        GetColSize(data + offset, col_len);
-        if (col_len.size() < 5) {
-            continue;
-        }
-
-        // 将offset推进到body
-        int64_t header_size = GetVarintValue(data + offset, &bytes);
-        offset += header_size;
-
-        // 取type字段的值
-        auto type_size = col_len[0];
-        std::string type_value(reinterpret_cast<const char*>(data + offset), type_size);
-        if (type_value != "index")
-            continue;
-
-        // 取rootpage
-        auto rootpage_size = col_len[3];
-        // std::cout << rootpage_size << std::endl;
-        offset = offset + col_len[0] + col_len[1] + col_len[2];
-        auto root_page_number = GetValueFromBinary(data + offset, rootpage_size);
-
-
-        // 取create index的sql
-        auto sql_size = col_len[4];
-        offset = offset + col_len[3];
-        std::string sql(reinterpret_cast<const char*>(data + offset), sql_size);
-        // std::cout << sql << std::endl;
-        CreateIndexParser p;
-        p.Parse(sql);
-        res.push_back({p.GetTableName(), p.GetFieldNames(), root_page_number});
+    if (serial_type == 2) {
+        return std::to_string(GetValueFromBinary16(data));
     }
-    return res;
-}
-
-// 传入first page和表名 返回这张表的column list
-std::vector<std::string> GetColNamesFromSchema(const uint8_t* data, std::string tablename) {
-    auto cell_ptrs = GetCellPointerArr(data);
-    auto bytes = 0;
-    std::vector<std::string> res;
-
-    for (int i = 0; i< cell_ptrs.size(); i++) {
-        auto offset = cell_ptrs[i];
-        // 将offset 移动到 record
-        for (int j = 0; j < 2; j++) {
-            GetVarintValue(data + offset, &bytes);
-            offset += bytes;
-        }
-
-        // 从header获取各个列数据的大小
-        std::vector<uint64_t> col_len;
-        GetColSize(data + offset, col_len);
-        if (col_len.size() < 5) {
-            continue;
-        }
-
-        // 将offset推进到body
-        int64_t header_size = GetVarintValue(data + offset, &bytes);
-        offset += header_size;
-
-        // 取表名
-        auto tbl_name_size = col_len[2];
-        offset = offset + col_len[0] + col_len[1];
-        std::string tbl_name(reinterpret_cast<const char*>(data + offset), tbl_name_size);
-        if (tbl_name == tablename) {
-            offset = offset + col_len[2] + col_len[3];
-            auto sql_size = col_len[4];
-            std::string sql(reinterpret_cast<const char*>(data + offset), sql_size);
-
-            // 解析create sql 取字段list
-            CreateTableParser p;
-            if (!p.Parse(sql)) {
-                continue;
-            }
-            res = p.GetFieldNames();
-            break;
-        } else {
-            continue;
-        }
+    if (serial_type == 3) {
+        return std::to_string(GetValueFromBinary24(data));
     }
-
-    return res;
-}
-
-// data：cell record的地址
-int64_t GetSerialTypeByIndex(const uint8_t* data, int index) {
-    assert(index > 0);
-    int offset = 0;
-    int bytes;
-    for (int i = 0; i < index; i++) {
-        GetVarintValue(data + offset, &bytes);
-        offset += bytes;
+    if (serial_type == 4) {
+        return std::to_string(GetValueFromBinary32(data));
     }
-
-    return GetVarintValue(data + offset, &bytes);
-}
-
-// data：cell的地址
-// index：列的序号，从1开始
-std::string GetValuesOfColFromCell(const uint8_t* data, int index) {
-    assert(index > 0);
-    std::string res;
-
-    int bytes;
-    int offset = 0;
-    // 移动offset到record
-    for (int i = 0; i < 2; i++) {
-        GetVarintValue(data + offset, &bytes);
-        offset += bytes;
+    if (serial_type == 5) {
+        return std::to_string(GetValueFromBinary48(data));
     }
-
-    // 获取Serial Type和列值的偏移量
-    auto st = GetSerialTypeByIndex(data + offset, index);
-    auto col_offset = GetColOffsetFromCellRecord(data + offset, index);
-    if (st == 0) {
-        if (index == 1) {
-            res = std::to_string(GetRowidFromCell(data));
-        }
-    } else if (st == 1) {
-        res = std::to_string(GetValueFromBinary8(data + offset + col_offset));
-    } else if (st == 2) {
-        res = std::to_string(GetValueFromBinary16(data + offset + col_offset));
-    } else if (st == 3) {
-        res = std::to_string(GetValueFromBinary24(data + offset + col_offset));
-    } else if (st == 4) {
-        res = std::to_string(GetValueFromBinary32(data + offset + col_offset));
-    } else if (st == 5) {
-        res = std::to_string(GetValueFromBinary48(data + offset + col_offset));
-    } else if (st == 6) {
-        res = std::to_string(GetValueFromBinary64(data + offset + col_offset));
-    } else if (st >= 13 && st % 2 == 1 ) {
-        res = GetValueFromBinaryString(data + offset + col_offset, GetContentSizeThroughSerialType(st));
+    if (serial_type == 6) {
+        return std::to_string(GetValueFromBinary64(data));
     }
-
-    return res;
-}
-
-// data：cell record的地址
-int GetColOffsetFromCellRecord(const uint8_t* data, int index) {
-    // col value相对于record的偏移量
-    int64_t col_offset = 0;
-    int offset = 0;
-    int bytes = 0;
-
-    std::vector<uint64_t> size_;
-    // 推进col_offset到body
-    col_offset += GetVarintValue(data + offset, &bytes);
-    offset += bytes;
-    for (int i = 0; i < index - 1; i++) {
-        int64_t type_code = GetVarintValue(data + offset, &bytes);
-        col_offset += GetContentSizeThroughSerialType(type_code);
-        offset += bytes;
+    if (serial_type >= 12) {
+        return GetValueFromBinaryString(data, GetContentSizeThroughSerialType(serial_type));
     }
-
-    return col_offset;
+    return "";
 }
 
-int GetPageType(const uint8_t* data) {
-    int pos = isFirstPage(data) ? 100 : 0;
-    auto flag = data[pos];
-    if (flag == 0x02) {
-        return InteriorIndexPage;
-    } else if (flag == 0x05) {
-        return InteriorTablePage;
-    } else if (flag == 0x0a) {
-        return LeafIndexPage;
-    } else if (flag == 0x0d) {
-        return LeafTablePage;
-    } else {
-        std::cout << "page type error" << std::endl;
-        exit(1);
-    }
 }
 
-// data: cell的起始地址
-void GetInteriorTablePageCellValue(const uint8_t* data, uint32_t& pointer, int64_t& key) {
-    int bytes = 0;
-    pointer = GetValueFromBinary32(data);
-    key = GetVarintValue(data + 4, &bytes);
-}
-
-
-// data: page的起始地址
-std::vector<uint32_t> GetInteriorTablePagePointers(const uint8_t *data) {
-    std::vector<uint32_t> pointers;
-    uint32_t rightmost_ptr = GetValueFromBinary32(data + 8);
-    auto cellptrs = GetCellPointerArr(data);
-    for (auto& cp : cellptrs) {
-        uint32_t p;
-        int64_t k;
-        GetInteriorTablePageCellValue(data + cp, p, k);
-        pointers.push_back(p);
-    }
-
-    pointers.push_back(rightmost_ptr);
-    return pointers;
-}
-
-// 获取cell的rowid
-int64_t GetRowidFromCell(const uint8_t* data) {
-    int bytes = 0;
-    GetVarintValue(data, &bytes);
-
-    return GetVarintValue(data + bytes, &bytes);
-}
-
-// IndexKey的三目运算规则定义
+// 先比较索引列，再比较 rowid，匹配 SQLite 索引项的排序语义。
 std::strong_ordering IndexKey::operator<=>(const IndexKey& other) const {
-    // col number 必须一致
     assert(keys_.size() == other.keys_.size());
-
-    // 先比较vector
-    for (int i = 0; i < keys_.size(); i++) {
-        if (other.keys_[i] != keys_[i]) {
+    for (size_t i = 0; i < keys_.size(); i++) {
+        if (keys_[i] != other.keys_[i]) {
             return keys_[i] <=> other.keys_[i];
-        } else {
-            continue;
         }
     }
-    // 再比较
     if (rowid_ != other.rowid_) {
         return rowid_ <=> other.rowid_;
     }
-
-    // 全部一致
     return std::strong_ordering::equal;
 }
 
-std::vector<std::string> IndexKey::GetKeys() {
+// 返回索引键中的列值部分。
+std::vector<std::string> IndexKey::GetKeys() const {
     return keys_;
 }
 
-int64_t IndexKey::GetRowid() {
+// 返回索引项携带的 rowid。
+int64_t IndexKey::GetRowid() const {
     return rowid_;
 }
 
-// data: cell的起始地址
-IndexKey GetKeyFromLeafIndexPageCell(uint8_t* data) {
-    int bytes = 0;
-    GetVarintValue(data, &bytes);
-    return ParseIndexKeyFromRecord(data + bytes);
-}
+DatabaseFile::DatabaseFile(std::string path) : path_(std::move(path)), file_(path_, std::ios::binary) {}
 
-// data: cell的起始地址
-IndexKey GetKeyFromInteriorIndexPageCell(uint8_t* data) {
-    int bytes = 0;
-    auto res = GetVarintValue(data + 4, &bytes);
-    return ParseIndexKeyFromRecord(data + 4 + bytes);
-}
-
-// data: record的起始地址
-IndexKey ParseIndexKeyFromRecord(uint8_t* data) {
-    std::vector<std::string> values;
-    int bytes = 0;
-    int64_t header_size = GetVarintValue(data, &bytes);
-    // std::cout << "header_size " << header_size << std::endl;
-    int st_offset = bytes;
-    int col_offset = header_size;
-    // std::cout << "print start" << std::endl;
-
-    int test_headersize = header_size;
-    int test_stoffset = bytes;
-    int test_coloffset = header_size;
-
-    int colnum = 0;
-    while (st_offset < header_size) {
-        auto st = GetVarintValue(data + st_offset, &bytes);
-
-        auto s_size = GetContentSizeThroughSerialType(st);
-        std::string res;
-        if (st == 0) {
-            res = "";
-        } else if (st == 1) {
-            res = std::to_string(GetValueFromBinary8(data +  col_offset));
-        } else if (st == 2) {
-            res = std::to_string(GetValueFromBinary16(data + col_offset));
-        } else if (st == 3) {
-            res = std::to_string(GetValueFromBinary24(data + col_offset));
-        } else if (st == 4) {
-            res = std::to_string(GetValueFromBinary32(data + col_offset));
-        } else if (st == 5) {
-            res = std::to_string(GetValueFromBinary48(data + col_offset));
-        } else if (st == 6) {
-            res = std::to_string(GetValueFromBinary64(data + col_offset));
-        } else if (st >= 12 && st % 2 == 0) {
-            res = GetValueFromBinaryString(data + col_offset, GetContentSizeThroughSerialType(st));
-        }else if (st >= 13 && st % 2 == 1 ) {
-            res = GetValueFromBinaryString(data + col_offset, GetContentSizeThroughSerialType(st));
-        }
-
-        colnum++;
-        // std::cout << "st: " << st  << " value: " << res << " colnum: " << colnum << std::endl;
-
-
-        values.push_back(res);
-        st_offset += bytes;
-        col_offset += s_size;
+// 读取数据库文件头中的页大小字段。
+uint16_t DatabaseFile::PageSize() const {
+    if (page_size_ != 0) {
+        return page_size_;
     }
-    // std::cout << "total col number:" << colnum << std::endl;
-    // assert(!values.empty());
-    // for (int i = 0; i < values.size(); i++) {
-    //     std::cout << values[i] << ";";
-    // }
-    // std::cout << std::endl;
-    IndexKey ik(std::vector<std::string>(values.begin(), values.end() - 1), std::stoll(values[values.size() - 1]));
-    return ik;
+
+    assert(file_.is_open());
+    file_.clear();
+    file_.seekg(16);
+    char buffer[2];
+    file_.read(buffer, 2);
+    page_size_ = static_cast<uint8_t>(buffer[0]) << 8 | static_cast<uint8_t>(buffer[1]);
+    return page_size_;
 }
 
-uint32_t GetLeftPointerFromIndexPageCell(uint8_t* data) {
-    return GetValueFromBinary32(data);
+// 按页号读取完整页内容，页号从 1 开始。
+std::vector<uint8_t> DatabaseFile::ReadPage(uint32_t page_num) const {
+    assert(page_num > 0);
+    const auto page_size = PageSize();
+    std::vector<uint8_t> buffer(page_size);
+    assert(file_.is_open());
+    file_.clear();
+    file_.seekg(static_cast<std::streamoff>(page_num - 1) * page_size);
+    file_.read(reinterpret_cast<char*>(buffer.data()), static_cast<std::streamsize>(page_size));
+    return buffer;
 }
 
-int equalLocationOfTableLeafCell(uint8_t* data, std::vector<uint16_t> cell_ptrs, int64_t rowid) {
-    int left = 0, right = cell_ptrs.size();
+PageView::PageView(const uint8_t* data) : data_(data) {}
+
+// 通过文件头标识判断当前是否为数据库第 1 页。
+bool PageView::IsFirstPage() const {
+    return std::string(reinterpret_cast<const char*>(data_), 6) == "SQLite";
+}
+
+// 读取并校验 B-Tree 页类型。
+BTreePageType PageView::Type() const {
+    const auto flag = static_cast<BTreePageType>(data_[BTreeHeaderOffset()]);
+    switch (flag) {
+        case BTreePageType::InteriorIndex:
+        case BTreePageType::InteriorTable:
+        case BTreePageType::LeafIndex:
+        case BTreePageType::LeafTable:
+            return flag;
+    }
+    throw std::runtime_error("invalid page type");
+}
+
+// 返回当前页中的 cell 数量。
+uint64_t PageView::CellCount() const {
+    const size_t offset = IsFirstPage() ? kFirstPageCellCountOffset : kOtherPageCellCountOffset;
+    return static_cast<uint64_t>(data_[offset] << 8 | data_[offset + 1]);
+}
+
+// 解析 cell pointer array，返回所有 cell 在页内的偏移。
+std::vector<uint16_t> PageView::CellPointers() const {
+    std::vector<uint16_t> pointers;
+    pointers.reserve(CellCount());
+    const size_t base = CellPointerArrayOffset();
+    for (uint64_t i = 0; i < CellCount(); i++) {
+        const uint8_t* ptr = data_ + base + i * 2;
+        pointers.push_back(static_cast<uint16_t>(ptr[0] << 8 | ptr[1]));
+    }
+    return pointers;
+}
+
+// 读取内部页的最右子指针。
+uint32_t PageView::RightMostPointer() const {
+    return static_cast<uint32_t>(GetValueFromBinary32(data_ + BTreeHeaderOffset() + 8));
+}
+
+// 暴露底层页数据，供更高层的 cell/view 组合使用。
+const uint8_t* PageView::Data() const {
+    return data_;
+}
+
+// 计算 B-Tree 页头在当前页中的起始位置，第 1 页需要跳过数据库文件头。
+size_t PageView::BTreeHeaderOffset() const {
+    return IsFirstPage() ? kDatabaseHeaderSize : 0;
+}
+
+// 根据页类型计算 cell pointer array 的起始偏移。
+size_t PageView::CellPointerArrayOffset() const {
+    switch (Type()) {
+        case BTreePageType::LeafIndex:
+        case BTreePageType::LeafTable:
+            return BTreeHeaderOffset() + kLeafPageHeaderSize;
+        case BTreePageType::InteriorIndex:
+        case BTreePageType::InteriorTable:
+            return BTreeHeaderOffset() + kInteriorPageHeaderSize;
+    }
+    throw std::runtime_error("invalid page type");
+}
+
+RecordView::RecordView(const uint8_t* data) : data_(data) {}
+
+// 解析 record 中每一列对应的数据长度。
+std::vector<uint64_t> RecordView::ColumnSizes() const {
+    std::vector<uint64_t> sizes;
+    GetColSize(data_, sizes);
+    return sizes;
+}
+
+// 返回 record header 的总长度。
+uint64_t RecordView::HeaderSize() const {
+    int bytes = 0;
+    return GetVarintValue(data_, &bytes);
+}
+
+// 按 1-based 列序号读取对应的 serial type。
+int64_t RecordView::SerialTypeByIndex(int index) const {
+    assert(index > 0);
+    int offset = 0;
+    int bytes = 0;
+    for (int i = 0; i < index; i++) {
+        GetVarintValue(data_ + offset, &bytes);
+        offset += bytes;
+    }
+    return GetVarintValue(data_ + offset, &bytes);
+}
+
+// 计算指定列在 record payload 中的起始偏移。
+int RecordView::ColumnOffset(int index) const {
+    int64_t col_offset = static_cast<int64_t>(HeaderSize());
+    int offset = 0;
+    int bytes = 0;
+    GetVarintValue(data_ + offset, &bytes);
+    offset += bytes;
+    for (int i = 0; i < index - 1; i++) {
+        const int64_t type_code = GetVarintValue(data_ + offset, &bytes);
+        col_offset += GetContentSizeThroughSerialType(type_code);
+        offset += bytes;
+    }
+    return static_cast<int>(col_offset);
+}
+
+// 按列序号读取列值，并统一转换为字符串。
+std::string RecordView::ColumnValue(int index) const {
+    return DecodeSerialValue(ColumnData(index), SerialTypeByIndex(index));
+}
+
+// 按列序号读取整数列，常用于 rootpage / rowid 等数值字段。
+int64_t RecordView::ColumnInteger(int index) const {
+    const auto sizes = ColumnSizes();
+    if (index - 1 < 0 || static_cast<size_t>(index - 1) >= sizes.size()) {
+        return 0;
+    }
+    return GetValueFromBinary(ColumnData(index), sizes[index - 1]);
+}
+
+// 返回指定列原始数据的起始地址。
+const uint8_t* RecordView::ColumnData(int index) const {
+    return data_ + ColumnOffset(index);
+}
+
+TableLeafCellView::TableLeafCellView(const uint8_t* data) : data_(data) {}
+
+// 读取表叶子 cell 中的 rowid。
+int64_t TableLeafCellView::RowId() const {
+    int bytes = 0;
+    GetVarintValue(data_, &bytes);
+    return GetVarintValue(data_ + bytes, &bytes);
+}
+
+// 读取指定列的文本表示，必要时把空主键映射为 rowid。
+std::string TableLeafCellView::ColumnValue(int index) const {
+    if (index == 1) {
+        RecordView record(RecordData());
+        if (record.SerialTypeByIndex(1) == 0) {
+            return std::to_string(RowId());
+        }
+    }
+    return Record().ColumnValue(index);
+}
+
+// 返回当前 cell 对应的 record 视图。
+RecordView TableLeafCellView::Record() const {
+    return RecordView(RecordData());
+}
+
+// 跳过 payload size 和 rowid，定位到 record 起始位置。
+const uint8_t* TableLeafCellView::RecordData() const {
+    int bytes = 0;
+    int offset = 0;
+    for (int i = 0; i < 2; i++) {
+        GetVarintValue(data_ + offset, &bytes);
+        offset += bytes;
+    }
+    return data_ + offset;
+}
+
+TableInteriorCellView::TableInteriorCellView(const uint8_t* data) : data_(data) {}
+
+// 读取表内部 cell 指向的左子页号。
+uint32_t TableInteriorCellView::LeftChild() const {
+    return static_cast<uint32_t>(GetValueFromBinary32(data_));
+}
+
+// 读取表内部 cell 的分隔键。
+int64_t TableInteriorCellView::Key() const {
+    int bytes = 0;
+    return GetVarintValue(data_ + 4, &bytes);
+}
+
+IndexLeafCellView::IndexLeafCellView(const uint8_t* data) : data_(data) {}
+
+// 将叶子索引 cell 解析为可比较的索引键。
+IndexKey IndexLeafCellView::Key() const {
+    return ParseIndexKeyFromRecord(RecordData());
+}
+
+// 跳过 payload size，定位到索引 record 起始位置。
+const uint8_t* IndexLeafCellView::RecordData() const {
+    int bytes = 0;
+    GetVarintValue(data_, &bytes);
+    return data_ + bytes;
+}
+
+IndexInteriorCellView::IndexInteriorCellView(const uint8_t* data) : data_(data) {}
+
+// 读取索引内部 cell 指向的左子页号。
+uint32_t IndexInteriorCellView::LeftChild() const {
+    return static_cast<uint32_t>(GetValueFromBinary32(data_));
+}
+
+// 将内部索引 cell 中保存的 record 解析为索引键。
+IndexKey IndexInteriorCellView::Key() const {
+    return ParseIndexKeyFromRecord(RecordData());
+}
+
+// 跳过左子指针和 payload size，定位到索引 record 起始位置。
+const uint8_t* IndexInteriorCellView::RecordData() const {
+    int bytes = 0;
+    GetVarintValue(data_ + 4, &bytes);
+    return data_ + 4 + bytes;
+}
+
+TableLeafPageView::TableLeafPageView(const uint8_t* data) : page_(data) {}
+
+// 枚举当前表叶子页中的所有 cell。
+std::vector<TableLeafCellView> TableLeafPageView::Cells() const {
+    std::vector<TableLeafCellView> cells;
+    for (auto offset : page_.CellPointers()) {
+        cells.emplace_back(page_.Data() + offset);
+    }
+    return cells;
+}
+
+// 在按 rowid 有序的叶子页中二分查找目标 cell。
+int TableLeafPageView::FindCellIndexByRowId(int64_t rowid) const {
+    const auto pointers = page_.CellPointers();
+    if (pointers.empty()) {
+        return -1;
+    }
+
+    int left = 0;
+    int right = static_cast<int>(pointers.size());
     while (left < right) {
-        int mid = left + (right - left) / 2;
-        if (GetRowidFromTableLeafCell(data + cell_ptrs[mid]) < rowid) {
+        const int mid = left + (right - left) / 2;
+        const TableLeafCellView cell(page_.Data() + pointers[mid]);
+        if (cell.RowId() < rowid) {
             left = mid + 1;
         } else {
             right = mid;
         }
     }
-    if (GetRowidFromTableLeafCell(data + cell_ptrs[left]) == rowid)
-        return left;
-    else
+
+    if (left >= static_cast<int>(pointers.size())) {
         return -1;
+    }
+    return TableLeafCellView(page_.Data() + pointers[left]).RowId() == rowid ? left : -1;
 }
 
-int64_t GetRowidFromTableLeafCell(uint8_t* data) {
-    int bytes = 0;
-    GetVarintValue(data, &bytes);
-    return GetVarintValue(data + bytes, &bytes);
+TableInteriorPageView::TableInteriorPageView(const uint8_t* data) : page_(data) {}
+
+// 枚举当前表内部页中的所有 cell。
+std::vector<TableInteriorCellView> TableInteriorPageView::Cells() const {
+    std::vector<TableInteriorCellView> cells;
+    for (auto offset : page_.CellPointers()) {
+        cells.emplace_back(page_.Data() + offset);
+    }
+    return cells;
 }
 
-int64_t GetRowidFromTableInteriorCell(uint8_t* data) {
-    int bytes = 0;
-    GetVarintValue(data, &bytes);
-    return GetVarintValue(data + bytes, &bytes);
+// 按从左到右顺序返回所有子页指针，包含最右子指针。
+std::vector<uint32_t> TableInteriorPageView::ChildPointers() const {
+    std::vector<uint32_t> pointers;
+    auto cells = Cells();
+    pointers.reserve(cells.size() + 1);
+    for (const auto& cell : cells) {
+        pointers.push_back(cell.LeftChild());
+    }
+    pointers.push_back(page_.RightMostPointer());
+    return pointers;
+}
+
+// 返回内部页中每个 cell 携带的分隔键。
+std::vector<int64_t> TableInteriorPageView::SeparatorKeys() const {
+    std::vector<int64_t> keys;
+    for (const auto& cell : Cells()) {
+        keys.push_back(cell.Key());
+    }
+    return keys;
+}
+
+IndexLeafPageView::IndexLeafPageView(const uint8_t* data) : page_(data) {}
+
+// 枚举当前索引叶子页中的所有 cell。
+std::vector<IndexLeafCellView> IndexLeafPageView::Cells() const {
+    std::vector<IndexLeafCellView> cells;
+    for (auto offset : page_.CellPointers()) {
+        cells.emplace_back(page_.Data() + offset);
+    }
+    return cells;
+}
+
+IndexInteriorPageView::IndexInteriorPageView(const uint8_t* data) : page_(data) {}
+
+// 枚举当前索引内部页中的所有 cell。
+std::vector<IndexInteriorCellView> IndexInteriorPageView::Cells() const {
+    std::vector<IndexInteriorCellView> cells;
+    for (auto offset : page_.CellPointers()) {
+        cells.emplace_back(page_.Data() + offset);
+    }
+    return cells;
+}
+
+// 返回索引内部页的最右子指针。
+uint32_t IndexInteriorPageView::RightMostPointer() const {
+    return page_.RightMostPointer();
+}
+
+SchemaCatalog::SchemaCatalog(const uint8_t* page_one_data) : page_one_(page_one_data) {}
+
+// 从 sqlite_schema 中收集所有表名。
+std::vector<std::string> SchemaCatalog::TableNames() const {
+    std::vector<std::string> names;
+    for (const auto& entry : ReadEntries()) {
+        names.push_back(entry.table_name);
+    }
+    return names;
+}
+
+// 返回指定表的根页号，sqlite_schema 固定为第 1 页。
+uint64_t SchemaCatalog::TableRootPage(const std::string& tablename) const {
+    if (tablename == "sqlite_schema") {
+        return 1;
+    }
+    for (const auto& entry : ReadEntries()) {
+        if (entry.type == "table" && entry.table_name == tablename) {
+            return static_cast<uint64_t>(entry.root_page);
+        }
+    }
+    return 0;
+}
+
+// 解析 CREATE TABLE 语句，返回表的列名列表。
+std::vector<std::string> SchemaCatalog::ColumnNames(const std::string& tablename) const {
+    if (tablename == "sqlite_schema") {
+        return {"type", "name", "tbl_name", "rootpage", "sql"};
+    }
+
+    for (const auto& entry : ReadEntries()) {
+        if (entry.type != "table" || entry.table_name != tablename) {
+            continue;
+        }
+        CreateTableParser parser;
+        if (!parser.Parse(entry.sql)) {
+            continue;
+        }
+        return parser.GetFieldNames();
+    }
+    return {};
+}
+
+// 解析 sqlite_schema 中的索引定义，提取索引元数据。
+std::vector<IndexInfo> SchemaCatalog::Indexes() const {
+    std::vector<IndexInfo> indexes;
+    for (const auto& entry : ReadEntries()) {
+        if (entry.type != "index" || entry.sql.empty()) {
+            continue;
+        }
+
+        CreateIndexParser parser;
+        if (!parser.Parse(entry.sql)) {
+            continue;
+        }
+        indexes.push_back({parser.GetTableName(), parser.GetFieldNames(), entry.root_page});
+    }
+    return indexes;
+}
+
+// 读取第 1 页中的全部 schema 记录。
+std::vector<SchemaCatalog::SchemaEntry> SchemaCatalog::ReadEntries() const {
+    std::vector<SchemaEntry> entries;
+    for (auto cell_offset : page_one_.CellPointers()) {
+        entries.push_back(ParseEntry(cell_offset));
+    }
+    return entries;
+}
+
+// 将单条 sqlite_schema 记录解析为结构化条目。
+SchemaCatalog::SchemaEntry SchemaCatalog::ParseEntry(uint16_t cell_offset) const {
+    const TableLeafCellView cell(page_one_.Data() + cell_offset);
+    const RecordView record = cell.Record();
+    return {
+        record.ColumnValue(1),
+        record.ColumnValue(2),
+        record.ColumnValue(3),
+        record.ColumnInteger(4),
+        record.ColumnValue(5),
+    };
+}
+
+// 从索引 record 中提取索引列值和尾部 rowid，构造成 IndexKey。
+IndexKey ParseIndexKeyFromRecord(const uint8_t* data) {
+    RecordView record(data);
+    std::vector<std::string> values;
+    const auto sizes = record.ColumnSizes();
+    values.reserve(sizes.size());
+    for (size_t i = 0; i < sizes.size(); i++) {
+        values.push_back(record.ColumnValue(static_cast<int>(i + 1)));
+    }
+    assert(values.size() >= 2);
+    return IndexKey(std::vector<std::string>(values.begin(), values.end() - 1), std::stoll(values.back()));
 }

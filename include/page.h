@@ -5,99 +5,229 @@
 #ifndef SQLITE_STARTER_CPP_PAGE_H
 #define SQLITE_STARTER_CPP_PAGE_H
 
+#include <compare>
 #include <cstdint>
-#include <vector>
 #include <fstream>
-#include <iostream>
-#include <cassert>
-#include<unordered_map>
+#include <ios>
+#include <string>
+#include <vector>
 
-#include "varint.h"
 #include "utils.h"
+#include "varint.h"
 
-constexpr int InteriorIndexPage = 1;
-constexpr int InteriorTablePage = 2;
-constexpr int LeafIndexPage = 3;
-constexpr int LeafTablePage = 4;
-
-typedef struct IndexInfo {
+struct IndexInfo {
     std::string tablename_;
     std::vector<std::string> cols_;
     int64_t rootpage_;
-}IndexInfo;
+};
 
+enum class BTreePageType : uint8_t {
+    InteriorIndex = 0x02,
+    InteriorTable = 0x05,
+    LeafIndex = 0x0a,
+    LeafTable = 0x0d,
+};
+
+// 表示索引项中的复合键值以及对应的 rowid，用于索引比较与遍历。
 class IndexKey {
 public:
     IndexKey() = delete;
-    IndexKey(std::vector<std::string> keys, int64_t rowid) : keys_(keys), rowid_(rowid) {};
+    IndexKey(std::vector<std::string> keys, int64_t rowid) : keys_(std::move(keys)), rowid_(rowid) {}
 
     std::strong_ordering operator<=>(const IndexKey& other) const;
-    std::vector<std::string> GetKeys();
-    int64_t GetRowid();
+    std::vector<std::string> GetKeys() const;
+    int64_t GetRowid() const;
+
 private:
     std::vector<std::string> keys_;
     int64_t rowid_;
 };
 
-// 获取一个page的cell数量
-uint64_t GetPageCellNum(const uint8_t* data);
+// 封装 SQLite 数据库文件的基础读盘操作。
+class DatabaseFile {
+public:
+    explicit DatabaseFile(std::string path);
 
-// 获取一个page的cell pointer数组
-std::vector<uint16_t> GetCellPointerArr(const uint8_t* data);
+    uint16_t PageSize() const;
+    std::vector<uint8_t> ReadPage(uint32_t page_num) const;
 
-// 获取page size
-uint16_t GetPageSize(std::ifstream& database_file);
+private:
+    std::string path_;
+    mutable std::ifstream file_;
+    mutable uint16_t page_size_ = 0;
+};
 
-// 根据表名获取对应的root page
-uint64_t GetRootPageNumOfTable(const uint8_t* data, std::string tablename);
+// 提供对单个数据库页的只读视图，负责解析页头和 cell 指针信息。
+class PageView {
+public:
+    explicit PageView(const uint8_t* data);
 
-// 判断是否是page1
-bool isFirstPage(const uint8_t* data);
+    bool IsFirstPage() const;
+    BTreePageType Type() const;
+    uint64_t CellCount() const;
+    std::vector<uint16_t> CellPointers() const;
+    uint32_t RightMostPointer() const;
+    const uint8_t* Data() const;
 
-// 从sqlit_schema获取某张表的column list
-std::vector<std::string> GetColNamesFromSchema(const uint8_t* data, std::string tablename);
+private:
+    size_t BTreeHeaderOffset() const;
+    size_t CellPointerArrayOffset() const;
 
-// 获取第index个字段的Serial Type
-int64_t GetSerialTypeByIndex(const uint8_t* data, int index);
+private:
+    const uint8_t* data_;
+};
 
-// 传入record地址，返回第index列数据相对于record的偏移量
-int GetColOffsetFromCellRecord(const uint8_t* data, int index);
+// 提供对 SQLite record 的解析能力，按列暴露类型、偏移和列值。
+class RecordView {
+public:
+    explicit RecordView(const uint8_t* data);
 
-// 从一个cell中取出index列的值，存储为string
-std::string GetValuesOfColFromCell(const uint8_t* data, int index);
+    std::vector<uint64_t> ColumnSizes() const;
+    uint64_t HeaderSize() const;
+    int64_t SerialTypeByIndex(int index) const;
+    int ColumnOffset(int index) const;
+    std::string ColumnValue(int index) const;
+    int64_t ColumnInteger(int index) const;
 
-// 识别page类型，入参为page起始位置的指针
-int GetPageType(const uint8_t* data);
+private:
+    const uint8_t* ColumnData(int index) const;
 
-// 解析interior table page的cell的pointer和key的信息
-void GetInteriorTablePageCellValue(const uint8_t* data, uint32_t& pointer, int64_t& key);
+private:
+    const uint8_t* data_;
+};
 
-// 获取一个interior table page中所有指向子节点的指针
-std::vector<uint32_t> GetInteriorTablePagePointers(const uint8_t *data);
+// 表 B-Tree 叶子页中的 cell 视图，负责访问 rowid 和记录内容。
+class TableLeafCellView {
+public:
+    explicit TableLeafCellView(const uint8_t* data);
 
-// 获取cell中的rowid的值 data：cell的起始地址
-int64_t GetRowidFromCell(const uint8_t* data);
+    int64_t RowId() const;
+    std::string ColumnValue(int index) const;
+    RecordView Record() const;
 
-// 从Record中解析index key
-IndexKey ParseIndexKeyFromRecord(uint8_t* data);
+private:
+    const uint8_t* RecordData() const;
 
-// 从leaf index page中的cell中获取index key
-IndexKey GetKeyFromLeafIndexPageCell(uint8_t* data);
+private:
+    const uint8_t* data_;
+};
 
-// 从interior index page的cell中获取index key
-IndexKey GetKeyFromInteriorIndexPageCell(uint8_t* data);
+// 表 B-Tree 内部页中的 cell 视图，负责访问左子指针和分隔键。
+class TableInteriorCellView {
+public:
+    explicit TableInteriorCellView(const uint8_t* data);
 
-// 从interior index page的cell中获取left pointer的值
-uint32_t GetLeftPointerFromIndexPageCell(uint8_t* data);
+    uint32_t LeftChild() const;
+    int64_t Key() const;
 
-// 从table leaf page的cell中获取rowid
-int64_t GetRowidFromTableLeafCell(uint8_t* data);
+private:
+    const uint8_t* data_;
+};
 
-// 从table leaf page中找到rowid = 第三个入参的cell的下标
-int equalLocationOfTableLeafCell(uint8_t* data, std::vector<uint16_t> cell_ptrs, int64_t rowid);
+// 索引 B-Tree 叶子页中的 cell 视图，负责读取索引键。
+class IndexLeafCellView {
+public:
+    explicit IndexLeafCellView(const uint8_t* data);
 
-// 获取所有index的信息
-std::vector<IndexInfo> GetAllIndexInfo(const uint8_t* data);
+    IndexKey Key() const;
 
+private:
+    const uint8_t* RecordData() const;
+
+private:
+    const uint8_t* data_;
+};
+
+// 索引 B-Tree 内部页中的 cell 视图，负责读取左子指针和索引键。
+class IndexInteriorCellView {
+public:
+    explicit IndexInteriorCellView(const uint8_t* data);
+
+    uint32_t LeftChild() const;
+    IndexKey Key() const;
+
+private:
+    const uint8_t* RecordData() const;
+
+private:
+    const uint8_t* data_;
+};
+
+// 表叶子页的页级视图，提供 cell 枚举和按 rowid 定位能力。
+class TableLeafPageView {
+public:
+    explicit TableLeafPageView(const uint8_t* data);
+
+    std::vector<TableLeafCellView> Cells() const;
+    int FindCellIndexByRowId(int64_t rowid) const;
+
+private:
+    PageView page_;
+};
+
+// 表内部页的页级视图，提供子指针与分隔键访问能力。
+class TableInteriorPageView {
+public:
+    explicit TableInteriorPageView(const uint8_t* data);
+
+    std::vector<TableInteriorCellView> Cells() const;
+    std::vector<uint32_t> ChildPointers() const;
+    std::vector<int64_t> SeparatorKeys() const;
+
+private:
+    PageView page_;
+};
+
+// 索引叶子页的页级视图，提供索引 cell 枚举能力。
+class IndexLeafPageView {
+public:
+    explicit IndexLeafPageView(const uint8_t* data);
+
+    std::vector<IndexLeafCellView> Cells() const;
+
+private:
+    PageView page_;
+};
+
+// 索引内部页的页级视图，提供内部 cell 和最右子指针访问能力。
+class IndexInteriorPageView {
+public:
+    explicit IndexInteriorPageView(const uint8_t* data);
+
+    std::vector<IndexInteriorCellView> Cells() const;
+    uint32_t RightMostPointer() const;
+
+private:
+    PageView page_;
+};
+
+// 基于第 1 页中的 sqlite_schema，提供表和索引元数据查询接口。
+class SchemaCatalog {
+public:
+    explicit SchemaCatalog(const uint8_t* page_one_data);
+
+    std::vector<std::string> TableNames() const;
+    uint64_t TableRootPage(const std::string& tablename) const;
+    std::vector<std::string> ColumnNames(const std::string& tablename) const;
+    std::vector<IndexInfo> Indexes() const;
+
+private:
+    struct SchemaEntry {
+        std::string type;
+        std::string name;
+        std::string table_name;
+        int64_t root_page = 0;
+        std::string sql;
+    };
+
+    std::vector<SchemaEntry> ReadEntries() const;
+    SchemaEntry ParseEntry(uint16_t cell_offset) const;
+
+private:
+    PageView page_one_;
+};
+
+// 将索引记录解析为可比较的 IndexKey。
+IndexKey ParseIndexKeyFromRecord(const uint8_t* data);
 
 #endif //SQLITE_STARTER_CPP_PAGE_H
